@@ -1,0 +1,7 @@
+&config_de
+ mode='weights',
+ prefix='scan',
+ nscan_min=2,
+ nscan_max=128,
+ nscan_step=1
+/
