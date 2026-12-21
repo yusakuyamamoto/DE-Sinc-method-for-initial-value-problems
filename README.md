@@ -22,4 +22,4 @@
     
     weights.nml          Compute the value of w for all problems and for N=2,...,128.
     
-    test_revision.py     Check the solutions of all problems against those of the original implementation, DE_Sinc_Jacobi_original.f.
+    test_revision.py     Check the results of all problems against those of the original implementation, DE_Sinc_Jacobi_original.f.
