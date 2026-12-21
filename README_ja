@@ -1,0 +1,299 @@
+DE-Sinc 数値実験プログラム改訂版
+2026年11月27日
+
+1．今回の構成
+
+添付された DE_Sinc_Jacobi.f を基にした改訂である．元の例題，初期値，
+h=log(N)/N，Si(k*pi) の倍精度定数表，GS/Jacobiの更新順を引き継いだ．
+元ファイルは original/DE_Sinc_Jacobi_original.f として同梱した．
+前回のPython/C++実装を置き換えて使用するための，本添付コードに基づく実装である．
+
+主なファイル：
+  DE_Sinc_Jacobi.f     Fortran本体．isolver=2 がNewton法．
+  reference80.py       mpmathによる80桁基準解，100桁照合，80桁重み走査．
+  run_experiments.py   Fortranの出力→80桁基準解→各手法→誤差評価を自動実行．
+  Makefile            コンパイル手順．
+  case.nml            ipat=3, N=64, isolver=2 の計算例（基準解を要求する）．
+  export.nml          同じ問題の係数を基準解計算用に出力．
+  weights.nml         全例題のwをN=2,...,128で走査．
+  test_revision.py    元実装との回帰検査，Jacobian，Newton方向，全例題の検査．
+  results/            実行済みの80桁基準解・実測時間・w走査結果．
+  test_results/       回帰検査結果．
+
+「80桁」は10進80桁の作業精度を意味する．倍精度の変数を単に REAL*16 に
+変更するだけでは10進80桁にはならないため，多倍長処理はPython補助プログラムで
+行う．Newton法，GS法，Jacobi法および時間測定の本体はFortranである．
+純Fortranだけで80桁計算を行う版ではない．
+
+2．コンパイルと準備
+
+Linux / WSL 等で GNU Fortran と LP64 LAPACK/BLAS が利用可能であることを前提とする．
+
+  gfortran -O3 -ffree-form -ffree-line-length-none DE_Sinc_Jacobi.f -llapack -lblas -o de_sinc
+
+または
+
+  make
+
+元ファイルは拡張子が .f だが内容は自由形式であるため，-ffree-form を指定する．
+ファイル名を .f90 に変えて使う場合も構わない．Fortran 2008の機能を使用する．
+
+Pythonの準備：
+
+  python -m pip install -r requirements.txt
+
+任意の高速化：
+
+  python -m pip install gmpy2
+
+mpmath以外のPythonパッケージは必須ではない．NumPy/SciPyは使用しない．
+今回の検証環境はGNU Fortran 14.2.0，Linux x86_64，システムLAPACK/BLASである．
+WindowsのネイティブIntel Fortran等での動作確認は行っていない．
+
+3．最も簡単な実行方法（全手順を自動実行）
+
+  python run_experiments.py
+
+既定では ipat=0,1,2,3，N=64，ipat=2のm=101について，
+Jacobi / GS / Newtonの3手法を比較し，results/に出力する．
+各問題ごとに次の順に処理する．
+
+  (1) Fortranで選点・重み・初期値を出力
+  (2) 80桁基準解と高精度で再生成した重みによる解を計算
+  (3) 同じ倍精度係数の方程式を100桁でも解き，独立した精度照合
+  (4) Fortranで各ソルバーを実行し，CPU時間・経過時間を測定
+  (5) Fortranの最終解を80桁演算で基準解と比較
+
+例題3のNewton法のみを実行する場合：
+
+  python run_experiments.py --ipats 3 --ns 64 --isolver 2 --out lv_newton
+
+Nを変えて比較する場合：
+
+  python run_experiments.py --ns 8 16 32 64 128 --out results_all
+
+例題2，m=11の場合：
+
+  python run_experiments.py --ipats 2 --heat-m 11 --ns 64 --out heat11
+
+80桁計算を省き，倍精度ソルバーだけを確認する場合：
+
+  python run_experiments.py --no-reference --out quick_results
+
+100桁での追加照合だけを省くには --no-verify を指定する．
+既存の出力と混同しないよう，異なる試験には別の --out を使う．
+
+4．元コードのように isolver / ipat を変更して使う方法
+
+Fortranファイルの program main 冒頭で，次の値を編集できる．
+
+  integer :: ipat=2, m=101, n=64, isolver=2
+
+番号の対応は次の通りである．
+
+  isolver=0 : Jacobi法（元コードと同じ）
+  isolver=1 : Gauss-Seidel法（元コードと同じ）
+  isolver=2 : Newton法（追加）
+  isolver=-1: 上記3手法を順番に実行（追加）
+
+  ipat=0 : x'=1, x(0)=0,       [0,1],      m=1
+  ipat=1 : x'=x, x(0)=1,       [0,0.5],    m=1
+  ipat=2 : x'=Ax, 中央に1,     [0,0.125],  mは3以上の奇数
+  ipat=3 : Lotka-Volterra系,   [0,0.2],    m=3
+
+ipat=0,1,3ではmを自動的に1,1,3へ設定する．ipat=2のAには，元コード同様，
+(n+1)^2等の空間刻み係数を追加していない．
+
+ソースを編集して再コンパイルする代わりに，namelistも使える：
+
+  ./de_sinc case.nml
+
+設定ファイルの先頭は &config_de，末尾は / である．例は同梱のcase.nmlを参照．
+設定ファイルを指定しなければ，ソース内の既定値を使う．
+
+5．基準解を使う手順を個別に実行する場合
+
+同梱のexport.nmlとcase.nmlは共に ipat=3, N=64, prefix='case' を指定している．
+
+  ./de_sinc export.nml
+  python reference80.py create case_problem.dat
+  ./de_sinc case.nml
+  python reference80.py assess case_problem.dat
+
+最後のコマンドは，倍精度に丸めた基準解との差ではなく，保存済み80桁基準解との差を
+80桁演算で求め，case_errors80.csvへ出力する．
+
+ipat,N,mを変える場合は，export.nmlとcase.nmlの両方を同じ値に変更する．
+重みの生成やコンパイル条件を変えた場合も，基準解を作り直す．
+Fortranは基準解ファイル内のipat,m,N,初期値，全重み係数が現在の問題と一致するか
+確認するため，古い基準解を異なる問題に黙って流用しない．
+
+require_reference=.true. の場合，基準解がなければエラーで停止する．
+.false. の場合，基準解なしでも計算できるが，基準解との差はNaNと表示する．
+ゼロ誤差と誤認させないための仕様である．ソース内の既定値は.false.，
+配布case.nmlは.true.，自動実行スクリプトも通常は.true.である．
+
+6．Newton法の実装
+
+離散方程式を
+  R_i(X)=X_i-x_a-sum_j w_ij f(X_j)=0
+と置き，解析的Jacobian
+  J_ij=delta_ij I_m - w_ij Df(X_j)
+を用いて J Delta=-R を解き，X <- X+Delta とする．
+差分Jacobianは使わない．
+
+例題3のDfは
+  [ x2,  x1,       0  ]
+  [-x2,  x3-x1,    x2 ]
+  [ 0,  -x3,      -x2 ]
+である．例題1・3にはLAPACKのDGESVを使用する．例題0ではJ=Iを直接利用する．
+
+例題2では，空間行列Aの正弦固有ベクトルで対角化し，各固有値lambda_lについて
+  (I-lambda_l W) delta_l = -r_l
+を解く．これは同じNewton方程式の厳密な代数的分解であり，近似Newton法ではない．
+m=101,N=128で未知数は25957あるが，25957×25957の密行列を作る必要はない．
+変換行列の構築と各モードのLU分解も計測時間に含める．
+
+今回は通常のフルステップNewton法である．線探索や任意初期値からの大域収束保証は
+追加していない．全例題は元コードと同じ X_i^(0)=x_a から開始する．
+
+7．停止条件と時間測定
+
+全手法共通で
+  max_{i,k} |R_i(X)_k| <= tol
+を満たした時点で停止する．既定値は tol=1e-12，maxiter=300である．
+maxiterは打ち切り上限であり，元コードの「必ず14回反復」から変更した．
+失敗時にはsuccess=Fを出力してエラー終了する．
+
+CPU_TIMEとSYSTEM_CLOCKを使用する．CSVの時間単位は秒である．
+1回ウォームアップ後，既定では7回測定し，各測定で同じ初期値から5回解いて平均する．
+代表値は7個の平均時間の中央値である．最小・最大・全測定値も保存する．
+repeatsとbatchはnamelistで変更できる．時間が短すぎる場合はbatchを増やす．
+
+計測に含む：初期化，反復，残差判定，NewtonのJacobian構築・因子分解・線形求解．
+計測に含まない：共通の重み構築，80桁基準解の生成・読込み，厳密ODE解，
+                 収束履歴や解のファイル出力．
+
+自動実行ではBLAS/OpenMPのスレッド数を1に指定する．手動実行時にも比較条件を揃える．
+高精度計算とベンチマークを別プロセスで同時実行しない．
+実行時間はコンパイラ，最適化オプション，BLAS，ハードウェア等に依存する．
+本実装のJacobi/GSは元のFortranループであり，前回のBLAS-Jacobi実装ではない．
+
+8．wの出力
+
+w(N)=max_{-N<=i<=N} sum_{j=-N}^N |w_ij| を計算する．
+Fortranでは maxval(sum(abs(w),dim=2)) としており，列和ではなく行和である．
+
+  ./de_sinc weights.nml
+
+既定では全ipatについてN=2,...,128を1刻みで走査する．
+
+  scan_weights.csv      各ipat・Nのw，最大行の添字，w/(tf-ti)
+  scan_weights_max.csv  各ipatでの「走査したNの中での」最大wと，それを与えるN
+
+通常のsolveモードでも scan_w=.true. なら，同じ走査を先に行う．
+出力名の先頭scanはnamelistのprefixで指定する．
+N_min/N_max/N_stepも保存する．同値なら最初のNを出力する．
+無限に全てのNを調べた最大値ではない．
+
+重みも80桁で再生成して確認する場合：
+
+  python reference80.py weights --all-n --out weights80.csv
+
+指定したNだけを調べる場合：
+
+  python reference80.py weights --ns 8 16 32 64 128 --out weights80.csv
+
+今回の実行では，N=2,...,128の全てを調べ，80桁計算でもN=19で最大となった．
+max_N[w/(tf-ti)] = 1.00000000000007930718063551912687217283782762696445...
+したがって最大wは概ね次の通りである．
+
+  ipat=0 : 1.00000000000007930718...
+  ipat=1 : 0.50000000000003965359...
+  ipat=2 : 0.12500000000000991340...
+  ipat=3 : 0.20000000000001586144...
+
+この80桁側の値は数学的なDE重みを高精度で作り直した値である．
+倍精度側はSi表と倍精度の重み生成・加算の丸め誤差があるため末尾が異なる．
+N=8,16,32,64,128だけを走査した最大値とは異なることに注意する．
+
+9．2種類の80桁基準解と誤差の区別
+
+(A) frozen：Fortranが実際に使った倍精度のWと初期値を，その二進値を正確に
+    多倍長数へ変換して固定し，その離散方程式を80桁で解く．
+    「同じ離散方程式に対するソルバーの誤差」を測るための基準解である．
+    Fortranへの入力は *_reference80.dat，詳細は *_reference80_frozen.csv．
+
+(B) ideal：pi，h，変数変換，導関数，Siを80桁で再生成し，その離散方程式を解く．
+    元の倍精度Si表を80桁へ拡張したものではない．
+    数学的な離散化と倍精度で構成した離散化の差を確認できる．
+    出力は *_reference80_ideal.csv．
+
+基準解は例題0で直接求積，線形例題で構造を利用したNeumann級数，
+非線形例題でPicard反復を用いる．停止時に方程式全体の残差を再計算する．
+既定の作業精度は80桁，残差目標は1e-70．さらにfrozen側を100桁で独立に計算し，
+残差1e-90，80桁計算との差1e-65以下を確認する（--no-verifyで省略可能）．
+80桁の作業精度や表示桁数は，正しい数字を80桁保証することではない．
+区間演算による厳密包含保証は行っていない．
+
+Fortranは倍精度なので，読み込んだ基準解は倍精度へ丸められる．このため
+Fortranのhistory/summaryにある error_to_rounded_reference には丸め誤差床がある．
+最後の error_to_frozen_80 と error_to_ideal_80 は，reference80.py assess が
+保存された倍精度最終解を正確に多倍長へ変換して比較した誤差である．
+論文で最終代数誤差を示す際はこちらを使う．
+
+error_to_ODEは元の解析解との選点最大誤差であり，代数方程式の解との誤差とは異なる．
+特に熱方程式の倍精度解析解は正弦級数の評価誤差も含む．
+
+10．主な出力ファイル
+
+  *_summary.csv        手法ごとの反復回数，成否，残差，誤差，時間の中央値等
+  *_timings.csv        各反復測定のCPU時間・経過時間
+  *_s0_history.csv     Jacobiの反復ごとの残差・誤差
+  *_s1_history.csv     GSの反復ごとの残差・誤差
+  *_s2_history.csv     Newtonの反復ごとの残差・誤差
+  *_sX_solution.csv    最終解（17桁以上のround-trip可能な倍精度文字列）
+  *_problem.dat        初期値・選点・全重み．高精度計算への入力
+  *_reference80.dat    Fortran読込み用の基準解と係数照合情報
+  *_reference80.json   80/100桁の残差・差，係数差，計算法，精度等
+  *_errors80.csv       高精度基準解に対する最終誤差
+  *_environment.txt    Fortranコンパイラ情報と時間の定義
+  *_weights.csv        各Nでのw
+  *_weights_max.csv    走査範囲での最大w
+
+自動実行では summary_all.csv，errors80_all.csv に各例題の結果を集約する．
+同梱results/のN=64では，ipat=0,1,2のNewtonは1回，ipat=3は3回で残差条件を満たした．
+
+11．元コードからの付随修正
+
+・IMPLICIT NONEに変更し，整数・実数・配列を明示的に宣言した．
+・Nの上限は元のSi表に合わせて128とし，2<=N<=128を検査する．
+  これを超える場合，倍精度側のSi表の拡張が別途必要である．
+・GS/Jacobiの元の更新順と，GSの対角項には旧値を使う仕様を保った．
+・GSを一定回数計算した値を自動的に「正解」とみなす処理を取り除いた．
+・ipat=3は時間区間[0,0.2]を保持した．前回報告書の別区間を移植していない．
+・ipat=3のconstLを，初期値中心・半径1の球で有効な5.5へ修正した．
+  元コードの1.5ではその領域のLipschitz定数を上から抑えられない．
+・ipat=0はfが定数なのでconstL=0とした（元コードは1）．
+・comp_gsnormは絶対値の比較行列 (I-L|E|)^(-1)L(|D|+|F|) を評価する．
+  元コードの符号付き行列の扱いを修正した．行列全体ではなく行和だけを
+  前進代入で求めるため，この診断はO(N^2)で済む．
+・gsnboundは添付論文の式(48)の指数型上界へ変更した．元コードの
+  1-1.1*L*(tf-ti)を分母とする旧式は，L=5.5とすると負になるため使用しない．
+・「wM<=rhoの理論条件が満たされる」と全例題について自動判定する処理ではない．
+  ここでは要求されたwの数値出力と，Lに依存するGS収束率の診断を行う．
+
+12．検証
+
+  make check
+
+元のGS/Jacobi（4例題×2手法，5反復），解析Jacobianの方向微分，
+Newton方向の独立な密行列解法との比較，N=8,16,32,64,128，
+ipat=2ではm=11と101を含む計75設定，異常入力の拒否を検査する．
+今回の検証では全て合格した．元GS/Jacobiとの8比較の最大差は0だった．
+Fortranの境界検査 -fcheck=all を有効にしたビルドでも検証した．
+
+参照ドキュメント：
+  https://gcc.gnu.org/onlinedocs/gfortran/SELECTED_005fREAL_005fKIND.html
+  https://www.mpmath.org/doc/current/basics.html
+  https://www.netlib.org/lapack/explore-html/
