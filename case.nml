@@ -1,0 +1,15 @@
+&config_de
+ ipat=3,
+ m=3,
+ n=64,
+ isolver=2,
+ maxiter=300,
+ tol=1.0d-12,
+ repeats=7,
+ batch=5,
+ mode='solve',
+ prefix='case',
+ scan_w=.true.,
+ nscan_min=2, nscan_max=128, nscan_step=1,
+ require_reference=.true.
+/
