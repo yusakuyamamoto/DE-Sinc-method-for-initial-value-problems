@@ -1,0 +1,8 @@
+&config_de
+ ipat=3,
+ m=3,
+ n=64,
+ mode='export',
+ prefix='case',
+ scan_w=.false.
+/
