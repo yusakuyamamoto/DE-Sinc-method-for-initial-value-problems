@@ -2,7 +2,7 @@
 
 1．Files
 
-  DE_Sinc_Jacobi_original.f   Original file of the DE-Sinc method that solves the nonlinear equation by either Jacobi or Gauss-Seidel iteration.
+  DE_Sinc_Jacobi_original.f:   Original file of the DE-Sinc method that solves the nonlinear equation by either Jacobi or Gauss-Seidel iteration.
 
   Below are extended programs that solves the nonlinear equation by either Jacobi iteration, Gauss-Seidel iteration or Newton's method.
   
