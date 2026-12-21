@@ -4,7 +4,7 @@
 
   DE_Sinc_Jacobi_original.f:   Original file of the DE-Sinc method that solves the nonlinear equation by either Jacobi or Gauss-Seidel iteration.
 
-  Below are extended programs that solves the nonlinear equation by either Jacobi iteration, Gauss-Seidel iteration or Newton's method.
+  Below are the set of extended programs that solve the nonlinear equation by either Jacobi iteration, Gauss-Seidel iteration or Newton's method.
   
   They also compute the reference solution using 80-digit arithmetic. For this purpose, additional Python programs are used.
   
